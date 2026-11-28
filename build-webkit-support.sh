@@ -258,7 +258,8 @@ autotools_build() {
 
 # cmake_build [cmake -D options...]: configure, build and install $SRC_DIR into
 # $COMP_ROOT with the arch's CMake toolchain file (it reads $SYSROOT and
-# $CROSS_BINDIR from the environment).
+# $CROSS_BINDIR from the environment). No install RPATH: libwebp's CMake
+# otherwise records $ORIGIN, and rtld finds /usr/lib without one.
 cmake_build() {
     cmake -S "$SRC_DIR" -B "$COMP_BUILD" -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="$GS_CROSS/cmake/$T.cmake" \
@@ -267,6 +268,7 @@ cmake_build() {
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DCMAKE_INSTALL_MANDIR=share/man \
         -DBUILD_SHARED_LIBS=ON \
+        -DCMAKE_SKIP_INSTALL_RPATH=ON \
         "$@"
     cmake --build "$COMP_BUILD" $JOBS
     DESTDIR="$COMP_ROOT" cmake --install "$COMP_BUILD"
