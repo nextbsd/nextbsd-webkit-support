@@ -512,7 +512,9 @@ build_harfbuzz() {
     stage harfbuzz
     soname_check libharfbuzz.so libharfbuzz.so.0
     soname_check libharfbuzz-icu.so libharfbuzz-icu.so.0
-    needed_check "$DESTDIR$PREFIX/lib/libharfbuzz-icu.so.0" libicucore.so
+    # userland's libicucore.so is a link to lib_FoundationICU.so, whose
+    # name is the one recorded (nextbsd-userland#441).
+    needed_check "$DESTDIR$PREFIX/lib/libharfbuzz-icu.so.0" '\(libicucore\|lib_FoundationICU\)\.so'
     needed_check "$DESTDIR$PREFIX/lib/libharfbuzz.so.0" libfreetype.so.6
     resolve_all
     pc_check harfbuzz "$VERSION"
