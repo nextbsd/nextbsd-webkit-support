@@ -13,12 +13,31 @@ With them, WebKit from [nextbsd/WebKit](https://github.com/nextbsd/WebKit)'s
 desktop. It browses HTTPS sites (Wikipedia, DuckDuckGo, YouTube), follows
 links, scrolls, and plays MP4 and WebM video and YouTube.
 
-The packaged version (pinned sources with SHA-256, a package for amd64 and
-arm64, and CI) is next. See the tickets:
+The libraries now build in CI (below). See the tickets:
 
 - [#1](https://github.com/nextbsd/nextbsd-webkit-support/issues/1) build tools: ninja, gperf, unifdef, Ruby, Python 3, Perl, meson, flex, bison
 - [#2](https://github.com/nextbsd/nextbsd-webkit-support/issues/2) teaching CMake, config.guess, Perl and Python about NextBSD
 - [#3](https://github.com/nextbsd/nextbsd-webkit-support/issues/3) the libraries: GLib, libsoup3, HarfBuzz, GStreamer 1.28, libxml2 2.13, ...
+
+## CI build
+
+[`build-webkit-support.sh`](build-webkit-support.sh) cross-builds the
+libraries for amd64 and arm64 from the pinned tarballs in
+[`sources.lock`](sources.lock) into `/usr`, in the nextbsd-toolchain
+container, the same way nextbsd-gnustep-support does. The sysroot is the
+`continuous` base plus userland, displayserver-support, xlibs, Mesa and
+gnustep-support. The [workflow](.github/workflows/build.yml) builds pull
+requests, and a push to `main` publishes `nextbsd-webkit-support-<arch>.tar.gz`
+to the `continuous` release.
+
+| Group | Libraries |
+|---|---|
+| GLib and networking | PCRE2, GLib 2.84 (with its stub libintl), libpsl, nghttp2, libsoup 3.6, glib-networking (GnuTLS) |
+| Text, images, crypto | HarfBuzz (ICU and FreeType), libwebp, libgpg-error, libgcrypt, libtasn1 |
+| Media | libogg, libvorbis, GStreamer 1.28.9 with base (GL on EGL/GLES), good, bad and libav (FFmpeg 9) |
+
+libxml2 2.13 and libxslt 1.1.43 come from nextbsd-userland, which ships the
+system copies. The build tools (#1) aren't in the CI build yet.
 
 ## hand-build/
 

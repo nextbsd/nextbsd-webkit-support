@@ -1,0 +1,44 @@
+# sources.lock: every upstream source nextbsd-webkit-support builds, pinned.
+#
+# One line per component:  <name> <version> <sha256> <url>
+# <name> matches build_<name> in build-webkit-support.sh (hyphens as
+# underscores) and patches/<name>/. build-webkit-support.sh downloads <url>
+# (cached in .build/dl), refuses it unless its SHA-256 is <sha256>, and unpacks
+# it. Only upstream release tarballs (or, where upstream has none, a tag or
+# commit archive) are listed: no FreeBSD packages or ports distfiles. Bumping a
+# version is a deliberate change to this file.
+#
+# These are the libraries WebKit (WPE with the GNUstep API, nextbsd/WebKit
+# branch gnustep) needs beyond the base, userland, nextbsd-displayserver-support,
+# nextbsd-mesa and nextbsd-gnustep-support: the versions the XPS hand build
+# (hand-build/build-deps.sh) used, all installed into /usr. libxml2 2.13 and
+# libxslt 1.1.43 come from nextbsd-userland, not here.
+
+# ---- GLib and networking ----
+pcre2             10.45    21547f3516120c75597e5b30a992e27a592a31950b5140e7b8bfde3f192033c4  https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.45/pcre2-10.45.tar.bz2
+glib              2.84.4   8a9ea10943c36fc117e253f80c91e477b673525ae45762942858aef57631bb90  https://download.gnome.org/sources/glib/2.84/glib-2.84.4.tar.xz
+# proxy-libintl: GLib's stub libintl (libintl.so.8, gettext calls return the
+# untranslated string), built as GLib's subproject. NextBSD's libc has no
+# gettext. Upstream has no releases; this is the commit GLib 2.84.4's
+# subprojects/proxy-libintl.wrap names.
+proxy-libintl     33934de  4ab5af85ec6124cb526a15c58bbc0877d241807e30855779808dbf9292d861aa  https://github.com/frida/proxy-libintl/archive/33934de09af6a6627eb44e310a8079df009abdbb.tar.gz
+libpsl            0.21.5   1dcc9ceae8b128f3c0b3f654decd0e1e891afc6ff81098f227ef260449dae208  https://github.com/rockdaboot/libpsl/releases/download/0.21.5/libpsl-0.21.5.tar.gz
+nghttp2           1.64.0   88bb94c9e4fd1c499967f83dece36a78122af7d5fb40da2019c56b9ccc6eb9dd  https://github.com/nghttp2/nghttp2/releases/download/v1.64.0/nghttp2-1.64.0.tar.xz
+libsoup           3.6.5    6891765aac3e949017945c3eaebd8cc8216df772456dc9f460976fbdb7ada234  https://download.gnome.org/sources/libsoup/3.6/libsoup-3.6.5.tar.xz
+glib-networking   2.80.1   b80e2874157cd55071f1b6710fa0b911d5ac5de106a9ee2a4c9c7bee61782f8e  https://download.gnome.org/sources/glib-networking/2.80/glib-networking-2.80.1.tar.xz
+
+# ---- text, images, crypto ----
+harfbuzz          11.2.1   093714c8548a285094685f0bdc999e202d666b59eeb3df2ff921ab68b8336a49  https://github.com/harfbuzz/harfbuzz/releases/download/11.2.1/harfbuzz-11.2.1.tar.xz
+libwebp           1.5.0    7d6fab70cf844bf6769077bd5d7a74893f8ffd4dfb42861745750c63c2a5c92c  https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.5.0.tar.gz
+libgpg-error      1.55     95b178148863f07d45df0cea67e880a79b9ef71f5d230baddc0071128516ef78  https://www.gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.55.tar.bz2
+libgcrypt         1.11.1   24e91c9123a46c54e8371f3a3a2502f1198f2893fbfbf59af95bc1c21499b00e  https://www.gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.11.1.tar.bz2
+libtasn1          4.20.0   92e0e3bd4c02d4aeee76036b2ddd83f0c732ba4cda5cb71d583272b23587a76c  https://mirrors.kernel.org/gnu/libtasn1/libtasn1-4.20.0.tar.gz
+
+# ---- media: GStreamer 1.28 (1.26's gst-libav doesn't build against FFmpeg 9) ----
+libogg            1.3.5    c4d91be36fc8e54deae7575241e03f4211eb102afb3fc0775fbbc1b740016705  https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.xz
+libvorbis         1.3.7    b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b  https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz
+gstreamer         1.28.9   6dbf744f583131a34845cc641e803843766a9ba80ce00378a9043fd6d8d5fb38  https://gstreamer.freedesktop.org/src/gstreamer/gstreamer-1.28.9.tar.xz
+gst-plugins-base  1.28.9   c1fda668b520e6aef763c0eb962c032c9fe52bce322e8b00c69b4e9e847bddc1  https://gstreamer.freedesktop.org/src/gst-plugins-base/gst-plugins-base-1.28.9.tar.xz
+gst-plugins-good  1.28.9   e518cd97483706a252e95e60312a22d23dec6f5e7673af6f5bde719c3a9ca7f4  https://gstreamer.freedesktop.org/src/gst-plugins-good/gst-plugins-good-1.28.9.tar.xz
+gst-plugins-bad   1.28.9   4a4e0b7bf84f868378c48f143a7ac3a98923b488a5b74f1a35ba46bc3c43f6b1  https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-1.28.9.tar.xz
+gst-libav         1.28.9   4b3df21fa70972a80891d2298cf32c14a62c3db4483d545c7ac018230399186b  https://gstreamer.freedesktop.org/src/gst-libav/gst-libav-1.28.9.tar.xz
