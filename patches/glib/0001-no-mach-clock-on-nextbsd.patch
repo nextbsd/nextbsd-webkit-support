@@ -1,0 +1,21 @@
+From: NextBSD
+Subject: Don't use the Mach clock on NextBSD
+Origin: NextBSD
+Forwarded: not-needed
+
+NextBSD's userland ships <mach/mach_time.h> (for software ported from
+macOS), so GLib's header check finds it and gmain.c takes its macOS
+monotonic-clock path. NextBSD is FreeBSD underneath: g_get_monotonic_time()
+should use clock_gettime(CLOCK_MONOTONIC) as it does on FreeBSD. Dropping
+the header from the check does that.
+
+--- a/meson.build	2026-11-28 14:33:16
++++ b/meson.build	2026-11-28 14:33:17
+@@ -413,7 +413,6 @@
+   'limits.h',
+   'linux/netlink.h',
+   'locale.h',
+-  'mach/mach_time.h',
+   'memory.h',
+   'mntent.h',
+   'netlink/netlink.h',

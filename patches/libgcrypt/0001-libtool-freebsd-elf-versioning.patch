@@ -1,0 +1,39 @@
+Description: Use libtool 2.4.6's FreeBSD library versioning
+ libgcrypt 1.11.1 ships the ltmain.sh of GNU libtool 2.4.2, which names a
+ FreeBSD shared library after libtool's "current" interface number alone:
+ libgcrypt's -version-info 25:1:5 gives libgcrypt.so.25. Later GNU libtool
+ (2.4.6) versions freebsd-elf as current - age, as on Linux, which gives
+ upstream's soname libgcrypt.so.20 (also FreeBSD's). This is that hunk of
+ libtool 2.4.6's ltmain.sh, and the matching freebsd-elf soname_spec and
+ library_names_spec from its libtool.m4, applied to the generated configure.
+ The same change as nextbsd-gnustep-support's patches/libao.
+Origin: GNU libtool 2.4.6: build-aux/ltmain.sh (freebsd-elf case of the
+ version_type switch) and m4/libtool.m4 (freebsd-elf dynamic linker specs)
+Forwarded: not-needed (fixed in later libtool)
+---
+--- a/configure	2026-11-28 14:58:53
++++ b/configure	2026-11-28 14:58:54
+@@ -13284,7 +13284,8 @@
+   version_type=freebsd-$objformat
+   case $version_type in
+     freebsd-elf*)
+-      library_names_spec='${libname}${release}${shared_ext}$versuffix ${libname}${release}${shared_ext} $libname${shared_ext}'
++      library_names_spec='${libname}${release}${shared_ext}$versuffix ${libname}${release}${shared_ext}$major $libname${shared_ext}'
++      soname_spec='${libname}${release}${shared_ext}$major'
+       need_version=no
+       need_lib_prefix=no
+       ;;
+--- a/build-aux/ltmain.sh	2026-11-28 14:58:53
++++ b/build-aux/ltmain.sh	2026-11-28 14:58:54
+@@ -7424,8 +7424,9 @@
+ 	  ;;
+ 
+ 	freebsd-elf)
+-	  major=".$current"
+-	  versuffix=".$current"
++	  func_arith $current - $age
++	  major=.$func_arith_result
++	  versuffix=$major.$age.$revision
+ 	  ;;
+ 
+ 	irix | nonstopux)

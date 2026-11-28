@@ -1,0 +1,3 @@
+# Downloads, extracted sources, out-of-tree builds, generated cross files and
+# host tools from build-webkit-support.sh.
+.build/

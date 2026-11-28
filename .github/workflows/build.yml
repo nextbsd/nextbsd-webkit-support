@@ -1,0 +1,134 @@
+name: Build NextBSD webkit-support (libraries WebKit needs)
+
+# Cross-builds the libraries WebKit needs on NextBSD (E52, nextbsd/nextbsd#740;
+# nextbsd-webkit-support#3) into /usr for amd64 and arm64 on the x86_64
+# runner, inside the per-arch nextbsd-toolchain container, from the pinned
+# tarballs in sources.lock. The sysroot is compat's `continuous` base with
+# the `continuous` artifacts of the repos these libraries build on staged
+# over it. Same shape as nextbsd-gnustep-support (wiki: Source-Repo-Conventions).
+#
+# There is no repository_dispatch trigger here, and nothing is dispatched to
+# any other repo. Pull requests build only; a push to main or a manual run
+# also publishes nextbsd-webkit-support-<arch>.tar.gz to the `continuous`
+# release. WebKit itself builds from nextbsd/WebKit by hand (workflow_dispatch
+# only), against this artifact. Packaging (nextbsd-pkg) is run by hand.
+
+on:
+  push:
+    branches: [main]
+    paths: ['build-webkit-support.sh', 'sources.lock', 'patches/**', 'cross/**', '.github/workflows/build.yml']
+  pull_request:
+    paths: ['build-webkit-support.sh', 'sources.lock', 'patches/**', 'cross/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+    inputs:
+      fbsd_sha:
+        description: 'Pinned FreeBSD SHA for the toolchain image tag (blank = latest)'
+        required: false
+        default: ''
+
+jobs:
+  build:
+    name: webkit-support (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, target_arch: amd64 }
+          - { arch: arm64, target_arch: aarch64 }
+    container:
+      # Per-arch toolchain image: the pinned llvmorg-19.1.7 clang, lld and LLVM
+      # binutils at $CROSS_BINDIR, plus meson, ninja, cmake, pkgconf, the
+      # autotools, python3, flex and bison.
+      image: ghcr.io/nextbsd/nextbsd-toolchain:${{ matrix.arch }}-${{ inputs.fbsd_sha && format('fbsd-{0}', inputs.fbsd_sha) || 'latest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # GLib's code generators for the build machine (glib-mkenums,
+      # glib-genmarshal, glib-compile-resources), which GStreamer's and
+      # libsoup's builds run. Build tools only: nothing from Ubuntu reaches
+      # the sysroot or the artifact.
+      - name: Install the build machine's GLib tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libglib2.0-dev-bin
+          glib-compile-resources --version
+
+      # Stage the cross sysroot, each artifact over the one before:
+      #   1. compat's base: libc, libm, libthr, zlib, iconv, headers and
+      #      /usr/libdata/pkgconfig;
+      #   2. nextbsd-userland: libffi (GLib) and ICU as libicucore (HarfBuzz);
+      #   3. nextbsd-displayserver-support: freetype and fontconfig (HarfBuzz);
+      #   4. nextbsd-xlibs and 5. nextbsd-mesa, in /usr/X11: EGL and GLES
+      #      (GStreamer's GL library);
+      #   6. nextbsd-gnustep-support: GnuTLS, SQLite, FFmpeg, libpng, libjpeg.
+      # All are build input only: the artifact is /stage, which holds only
+      # what build-webkit-support.sh installs. All public reads, so the
+      # built-in token is enough and fork PRs work.
+      - name: Stage sysroot from the continuous artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/sysroot"
+          a=${{ matrix.arch }}
+          for spec in \
+              nextbsd-freebsd-compat:nextbsd-base \
+              nextbsd-userland:nextbsd-userland \
+              nextbsd-displayserver-support:nextbsd-displayserver-support \
+              nextbsd-xlibs:nextbsd-xlibs \
+              nextbsd-mesa:nextbsd-mesa \
+              nextbsd-gnustep-support:nextbsd-gnustep-support; do
+            repo=${spec%%:*}; name=${spec#*:}
+            gh release download continuous --repo "nextbsd/$repo" \
+              --pattern "$name-$a.tar.gz" --output "/tmp/$name.tar.gz" --clobber
+            tar -C "$GITHUB_WORKSPACE/sysroot" -xzf "/tmp/$name.tar.gz"
+            echo "staged $repo ($name-$a.tar.gz)"
+          done
+
+      - name: Build webkit-support libraries into /stage
+        env:
+          T: ${{ matrix.arch }}
+          TA: ${{ matrix.target_arch }}
+          SYSROOT: ${{ github.workspace }}/sysroot
+          DESTDIR: /stage
+        run: ./build-webkit-support.sh
+
+      # Raw tar of /stage rooted at /: the whole install under /usr, headers,
+      # .pc files and .so links included. Splitting runtime from development
+      # files is nextbsd-pkg's job.
+      - name: Pack webkit-support artifact
+        run: |
+          tar -C /stage -czf "/tmp/nextbsd-webkit-support-${{ matrix.arch }}.tar.gz" .
+          tar -tzvf "/tmp/nextbsd-webkit-support-${{ matrix.arch }}.tar.gz" | grep -v '/$' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextbsd-webkit-support-${{ matrix.arch }}
+          path: /tmp/nextbsd-webkit-support-${{ matrix.arch }}.tar.gz
+
+  publish:
+    needs: build
+    # Pushes to main and manual runs from main; never pull requests.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Gather artifacts
+        run: |
+          mkdir -p out
+          find artifacts -name 'nextbsd-webkit-support-*.tar.gz' -exec cp {} out/ \;
+          ls -la out/
+      - name: Publish to continuous release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: continuous
+          name: Continuous webkit-support build
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: out/*.tar.gz
+      # That is where this stops: nothing downstream is dispatched or rebuilt.

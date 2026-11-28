@@ -1,0 +1,35 @@
+From: NextBSD
+Subject: Lock object for FreeBSD (and NextBSD), for cross builds
+Origin: NextBSD
+Forwarded: no
+
+A cross build can't run gen-posix-lock-obj, so mkheader includes
+src/syscfg/lock-obj-pub.<os>.h, and upstream has none for FreeBSD. This is
+gen-posix-lock-obj's output from a native build on NextBSD 27.0 amd64
+(x86_64-unknown-freebsd15.1). FreeBSD's pthread_mutex_t is a pointer, so the
+object is the same 8 bytes, 8-aligned, on amd64 and arm64.
+
+--- a/src/syscfg/lock-obj-pub.freebsd.h	1969-12-31 18:00:00
++++ b/src/syscfg/lock-obj-pub.freebsd.h	2026-11-28 14:53:42
+@@ -0,0 +1,21 @@
++## lock-obj-pub.freebsd.h
++## File created by gen-posix-lock-obj - DO NOT EDIT
++## To be included by mkheader into gpg-error.h
++
++typedef struct
++{
++  long _vers;
++  union {
++    volatile char _priv[8];
++    long _x_align;
++    long *_xp_align;
++  } u;
++} gpgrt_lock_t;
++
++#define GPGRT_LOCK_INITIALIZER {1,{{0,0,0,0,0,0,0,0}}}
++##
++## Local Variables:
++## mode: c
++## buffer-read-only: t
++## End:
++##
