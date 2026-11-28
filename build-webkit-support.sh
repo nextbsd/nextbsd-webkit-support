@@ -620,6 +620,11 @@ build_libvorbis() {
 # GStreamer 1.28 — WebKit's media playback (video, Web Audio, MSE). Each
 # module's GPL-licensed plugins stay off (upstream's -Dgpl default).
 GST_COMMON=(-Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dnls=disabled)
+# Mesa's GL, GLES and EGL headers are in /usr/X11/include. The GL library
+# gets that from egl.pc and glesv2.pc, but its plugins and the other modules
+# include <GLES3/gl3.h> through gstglfuncs.h without them, so the plugin
+# modules are given the directory outright (as the XPS build was).
+GST_GL_INC=(-Dc_args="-I$SYSROOT$X_PREFIX/include" -Dcpp_args="-I$SYSROOT$X_PREFIX/include")
 
 build_gstreamer() {
     comp "gstreamer [meson cross]"
@@ -652,7 +657,7 @@ build_gst_plugins_base() {
     host_glib_tools
     fresh_dirs gst-plugins-base
     fetch gst-plugins-base
-    meson_build "${GST_COMMON[@]}" \
+    meson_build "${GST_COMMON[@]}" "${GST_GL_INC[@]}" \
         -Dintrospection=disabled -Dorc=disabled \
         -Dx11=disabled -Dxvideo=disabled -Dxshm=disabled -Dxi=disabled \
         -Dalsa=disabled -Dcdparanoia=disabled -Dlibvisual=disabled \
@@ -677,7 +682,7 @@ build_gst_plugins_good() {
     host_glib_tools
     fresh_dirs gst-plugins-good
     fetch gst-plugins-good
-    meson_build "${GST_COMMON[@]}" \
+    meson_build "${GST_COMMON[@]}" "${GST_GL_INC[@]}" \
         -Dorc=disabled -Dv4l2=disabled -Dximagesrc=disabled -Dpulse=disabled \
         -Dqt5=disabled -Dqt6=disabled -Dgtk3=disabled -Djack=disabled \
         -Doss=enabled -Doss4=enabled -Dsoup=disabled \
@@ -692,7 +697,7 @@ build_gst_plugins_bad() {
     host_glib_tools
     fresh_dirs gst-plugins-bad
     fetch gst-plugins-bad
-    meson_build "${GST_COMMON[@]}" \
+    meson_build "${GST_COMMON[@]}" "${GST_GL_INC[@]}" \
         -Dintrospection=disabled -Dorc=disabled \
         -Dx11=disabled -Dwayland=disabled -Dvulkan=disabled -Dva=disabled \
         -Dmsdk=disabled -Dqsv=disabled -Dgtk3=disabled \
@@ -710,7 +715,7 @@ build_gst_libav() {
     host_glib_tools
     fresh_dirs gst-libav
     fetch gst-libav
-    meson_build -Dtests=disabled -Ddoc=disabled
+    meson_build -Dtests=disabled -Ddoc=disabled "${GST_GL_INC[@]}"
     stage gst-libav
     gst_plugins_check gst-libav libav
     needed_check "$DESTDIR$PREFIX/lib/gstreamer-1.0/libgstlibav.so" libavcodec.so.63
