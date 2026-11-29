@@ -35,6 +35,8 @@ to the `continuous` release.
 | GLib and networking | PCRE2, GLib 2.84 (with its stub libintl), libpsl, nghttp2, libsoup 3.6, glib-networking (GnuTLS) |
 | Text, images, crypto | HarfBuzz (ICU and FreeType), libwebp, libgpg-error, libgcrypt, libtasn1 |
 | Media | libogg, libvorbis, GStreamer 1.28.9 with base (GL on EGL/GLES), good, bad and libav (FFmpeg 9) |
+| WebRTC | libevent 2.1.12, Opus 1.5.2 (WebKit's in-tree libwebrtc takes them from the system) |
+| Screen sharing | gst-wsdisplay, this repository's own (`src/gst-wsdisplay`): the screen from WindowServer's capture streams. CI stages WindowServer's client headers and library from nextbsd-desktop to build it |
 
 libxml2 2.13 and libxslt 1.1.43 come from nextbsd-userland, which ships the
 system copies. The build tools (#1) aren't in the CI build yet.

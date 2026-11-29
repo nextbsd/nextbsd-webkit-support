@@ -754,6 +754,21 @@ build_gst_libav() {
     resolve_all
 }
 
+# gst-wsdisplay — NextBSD's screen for screen sharing (wsdisplaysrc and
+# wsdisplaydeviceprovider), from this repository's own src/gst-wsdisplay. It
+# links libWindowServerClient, which CI stages from nextbsd-desktop.
+build_gst_wsdisplay() {
+    comp "gst-wsdisplay [meson cross, src/gst-wsdisplay]"
+    fresh_dirs gst-wsdisplay
+    SRC_DIR="$ROOT/src/gst-wsdisplay"
+    [ -f "$SYSROOT/usr/include/WindowServer/WSClient.h" ] || fail "gst-wsdisplay: no WindowServer headers in the sysroot (stage nextbsd-desktop's)"
+    meson_build
+    stage gst-wsdisplay
+    gst_plugins_check gst-wsdisplay wsdisplay
+    needed_check "$DESTDIR$PREFIX/lib/gstreamer-1.0/libgstwsdisplay.so" libWindowServerClient.so.1
+    resolve_all
+}
+
 # =============================================================================
 # driver
 # =============================================================================
@@ -761,7 +776,7 @@ build_gst_libav() {
 # in the name become underscores in the function), put its patches, if any, in
 # patches/<name>/ with a series file, and append <name> here in build order.
 # (proxy-libintl is pinned but built inside glib.)
-COMPONENTS="pcre2 glib libpsl nghttp2 libsoup glib-networking harfbuzz libwebp libgpg-error libgcrypt libtasn1 libogg libvorbis libevent opus gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav"
+COMPONENTS="pcre2 glib libpsl nghttp2 libsoup glib-networking harfbuzz libwebp libgpg-error libgcrypt libtasn1 libogg libvorbis libevent opus gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav gst-wsdisplay"
 
 if [ $# -gt 0 ]; then
     for c in "$@"; do
