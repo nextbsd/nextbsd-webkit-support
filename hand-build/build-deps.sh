@@ -3,6 +3,8 @@
 # Usage: build-deps.sh name... ; each step logs to /root/wk/build/<name>.log
 set -e
 J=16; P=/usr/local; S=/root/wk/src; B=/root/wk/build
+# This checkout (for its own sources, such as src/gst-wsdisplay).
+HERE=$(cd "$(dirname "$0")/.." && pwd)
 export PATH=$P/bin:$PATH
 # Mesa's GL/EGL headers are in /usr/X11/include, not always passed on by gst-gl.
 export CFLAGS="-O2 -I/usr/X11/include" CXXFLAGS="-O2 -I/usr/X11/include"
@@ -41,6 +43,8 @@ for n in "$@"; do
   libtasn1) src libtasn1-4.20.0.tar.gz libtasn1-4.20.0; confb --disable-doc --disable-valgrind-tests ;;
   # ---- WebRTC (nextbsd/nextbsd#740): libwebrtc wants these from the system ----
   libevent) src libevent-2.1.12-stable.tar.gz libevent-2.1.12-stable; cmakeb -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DEVENT__DISABLE_TESTS=ON -DEVENT__DISABLE_OPENSSL=ON -DEVENT__DISABLE_MBEDTLS=ON -DEVENT__DISABLE_SAMPLES=ON -DEVENT__DISABLE_BENCHMARK=ON -DEVENT__DISABLE_REGRESS=ON -DEVENT__LIBRARY_TYPE=SHARED ;;
+  # NextBSD's screen for screen sharing: this repository's src/gst-wsdisplay.
+  gst-wsdisplay) rm -rf gst-wsdisplay; cp -R "${WEBKIT_SUPPORT:-$HERE}/src/gst-wsdisplay" gst-wsdisplay; cd gst-wsdisplay; mesonb ;;
   opus) src opus-1.5.2.tar.gz opus-1.5.2; mesonb -Dtests=disabled -Ddocs=disabled -Dextra-programs=disabled ;;
   gstreamer) src gstreamer-1.28.9.tar.xz gstreamer-1.28.9; mesonb -Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dnls=disabled -Dintrospection=disabled -Dlibunwind=disabled -Dlibdw=disabled -Dbenchmarks=disabled -Dptp-helper=disabled ;;
   gst-base) src gst-plugins-base-1.28.9.tar.xz gst-plugins-base-1.28.9; mesonb -Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dnls=disabled -Dintrospection=disabled -Dx11=disabled -Dxvideo=disabled -Dxshm=disabled -Dalsa=disabled -Dcdparanoia=disabled -Dlibvisual=disabled ;;
