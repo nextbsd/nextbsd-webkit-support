@@ -61,7 +61,9 @@ jobs:
       #   3. nextbsd-displayserver-support: freetype and fontconfig (HarfBuzz);
       #   4. nextbsd-xlibs and 5. nextbsd-mesa, in /usr/X11: EGL and GLES
       #      (GStreamer's GL library);
-      #   6. nextbsd-gnustep-support: GnuTLS, SQLite, FFmpeg, libpng, libjpeg.
+      #   6. nextbsd-gnustep-support: GnuTLS, SQLite, FFmpeg, libpng, libjpeg;
+      #   7. from nextbsd-desktop, only WindowServer's client headers and
+      #      library (gst-wsdisplay).
       # All are build input only: the artifact is /stage, which holds only
       # what build-webkit-support.sh installs. All public reads, so the
       # built-in token is enough and fork PRs work.
@@ -85,6 +87,11 @@ jobs:
             tar -C "$GITHUB_WORKSPACE/sysroot" -xzf "/tmp/$name.tar.gz"
             echo "staged $repo ($name-$a.tar.gz)"
           done
+          gh release download continuous --repo nextbsd/nextbsd-desktop \
+            --pattern "nextbsd-desktop-$a.tar.gz" --output /tmp/nextbsd-desktop.tar.gz --clobber
+          tar -C "$GITHUB_WORKSPACE/sysroot" -xzf /tmp/nextbsd-desktop.tar.gz \
+            ./usr/include/WindowServer ./usr/lib/libWindowServerClient.so ./usr/lib/libWindowServerClient.so.1
+          echo "staged nextbsd-desktop (WindowServer client only)"
 
       - name: Build webkit-support libraries into /stage
         env:

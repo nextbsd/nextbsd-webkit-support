@@ -617,6 +617,38 @@ build_libvorbis() {
     pc_check vorbis "$VERSION"
 }
 
+# libevent — libwebrtc's event loop (WebRTC, nextbsd/nextbsd#740). The
+# libraries only; its CMake predates 3.5, which current CMake refuses
+# without the policy floor.
+build_libevent() {
+    comp "libevent [cmake cross]"
+    fresh_dirs libevent
+    fetch libevent
+    cmake_build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DEVENT__LIBRARY_TYPE=SHARED \
+        -DEVENT__DISABLE_TESTS=ON -DEVENT__DISABLE_SAMPLES=ON \
+        -DEVENT__DISABLE_BENCHMARK=ON -DEVENT__DISABLE_REGRESS=ON \
+        -DEVENT__DISABLE_OPENSSL=ON -DEVENT__DISABLE_MBEDTLS=ON
+    rm -rf "$COMP_ROOT$PREFIX/bin" "$COMP_ROOT$PREFIX/lib/cmake"
+    stage libevent
+    soname_check libevent.so libevent-2.1.so.7
+    soname_check libevent_core.so libevent_core-2.1.so.7
+    soname_check libevent_pthreads.so libevent_pthreads-2.1.so.7
+    resolve_all
+    pc_check libevent "$VERSION"
+}
+
+# Opus — the voice codec libwebrtc links (WebRTC, nextbsd/nextbsd#740).
+build_opus() {
+    comp "opus [meson cross]"
+    fresh_dirs opus
+    fetch opus
+    meson_build -Dtests=disabled -Ddocs=disabled -Dextra-programs=disabled
+    stage opus
+    soname_check libopus.so libopus.so.0
+    resolve_all
+    pc_check opus "$VERSION"
+}
+
 # GStreamer 1.28 — WebKit's media playback (video, Web Audio, MSE). Each
 # module's GPL-licensed plugins stay off (upstream's -Dgpl default).
 GST_COMMON=(-Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dnls=disabled)
@@ -722,6 +754,21 @@ build_gst_libav() {
     resolve_all
 }
 
+# gst-wsdisplay — NextBSD's screen for screen sharing (wsdisplaysrc and
+# wsdisplaydeviceprovider), from this repository's own src/gst-wsdisplay. It
+# links libWindowServerClient, which CI stages from nextbsd-desktop.
+build_gst_wsdisplay() {
+    comp "gst-wsdisplay [meson cross, src/gst-wsdisplay]"
+    fresh_dirs gst-wsdisplay
+    SRC_DIR="$ROOT/src/gst-wsdisplay"
+    [ -f "$SYSROOT/usr/include/WindowServer/WSClient.h" ] || fail "gst-wsdisplay: no WindowServer headers in the sysroot (stage nextbsd-desktop's)"
+    meson_build
+    stage gst-wsdisplay
+    gst_plugins_check gst-wsdisplay wsdisplay
+    needed_check "$DESTDIR$PREFIX/lib/gstreamer-1.0/libgstwsdisplay.so" libWindowServerClient.so.1
+    resolve_all
+}
+
 # =============================================================================
 # driver
 # =============================================================================
@@ -729,7 +776,7 @@ build_gst_libav() {
 # in the name become underscores in the function), put its patches, if any, in
 # patches/<name>/ with a series file, and append <name> here in build order.
 # (proxy-libintl is pinned but built inside glib.)
-COMPONENTS="pcre2 glib libpsl nghttp2 libsoup glib-networking harfbuzz libwebp libgpg-error libgcrypt libtasn1 libogg libvorbis gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav"
+COMPONENTS="pcre2 glib libpsl nghttp2 libsoup glib-networking harfbuzz libwebp libgpg-error libgcrypt libtasn1 libogg libvorbis libevent opus gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav gst-wsdisplay"
 
 if [ $# -gt 0 ]; then
     for c in "$@"; do
