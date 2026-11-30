@@ -57,7 +57,8 @@ jobs:
       # Stage the cross sysroot, each artifact over the one before:
       #   1. compat's base: libc, libm, libthr, zlib, iconv, headers and
       #      /usr/libdata/pkgconfig;
-      #   2. nextbsd-userland: libffi (GLib) and ICU as libicucore (HarfBuzz);
+      #   2. nextbsd-userland: libffi (GLib), ICU as libicucore (HarfBuzz)
+      #      and libCameraClient (gst-camerad);
       #   3. nextbsd-displayserver-support: freetype and fontconfig (HarfBuzz);
       #   4. nextbsd-xlibs and 5. nextbsd-mesa, in /usr/X11: EGL and GLES
       #      (GStreamer's GL library);
