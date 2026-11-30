@@ -9,8 +9,9 @@
 # networking, HarfBuzz, libwebp, libgcrypt and libtasn1, and GStreamer 1.28
 # with the base, good, bad and libav plugins. These are the libraries and
 # versions of the XPS hand build (hand-build/build-deps.sh), which ran WebKit
-# and the browser. Same shape as nextbsd-gnustep-support (wiki:
-# Source-Repo-Conventions).
+# and the browser, plus NextBSD's own GStreamer plugins for the screen
+# (gst-wsdisplay) and cameras (gst-camerad). Same shape as
+# nextbsd-gnustep-support (wiki: Source-Repo-Conventions).
 #
 # For each component, in COMPONENTS order:
 #   1. fetch:   download the tarball named in sources.lock, refuse it unless
@@ -28,7 +29,8 @@
 # Nothing here uses FreeBSD packages, the ports tree or ports tools. What
 # these libraries need from the system comes from the sysroot CI stages:
 #   - compat's base: libc, libm, libthr, zlib, iconv, libelf;
-#   - nextbsd-userland: libffi (GLib) and ICU as libicucore (HarfBuzz);
+#   - nextbsd-userland: libffi (GLib), ICU as libicucore (HarfBuzz) and
+#     libCameraClient (gst-camerad);
 #   - nextbsd-displayserver-support: freetype and fontconfig (HarfBuzz);
 #   - nextbsd-xlibs and nextbsd-mesa, in /usr/X11: EGL and GLES (GStreamer GL);
 #   - nextbsd-gnustep-support: GnuTLS (glib-networking), SQLite (libsoup),
@@ -769,6 +771,22 @@ build_gst_wsdisplay() {
     resolve_all
 }
 
+# gst-camerad — NextBSD's cameras for getUserMedia (camerasrc and
+# cameradeviceprovider), from this repository's own src/gst-camerad. It links
+# libCameraClient, camerad's client library, which comes with
+# nextbsd-userland's artifact.
+build_gst_camerad() {
+    comp "gst-camerad [meson cross, src/gst-camerad]"
+    fresh_dirs gst-camerad
+    SRC_DIR="$ROOT/src/gst-camerad"
+    [ -f "$SYSROOT/usr/include/CameraClient/CameraClient.h" ] || fail "gst-camerad: no CameraClient header in the sysroot (stage nextbsd-userland's)"
+    meson_build
+    stage gst-camerad
+    gst_plugins_check gst-camerad camerad
+    needed_check "$DESTDIR$PREFIX/lib/gstreamer-1.0/libgstcamerad.so" libCameraClient.so.1
+    resolve_all
+}
+
 # =============================================================================
 # driver
 # =============================================================================
@@ -776,7 +794,7 @@ build_gst_wsdisplay() {
 # in the name become underscores in the function), put its patches, if any, in
 # patches/<name>/ with a series file, and append <name> here in build order.
 # (proxy-libintl is pinned but built inside glib.)
-COMPONENTS="pcre2 glib libpsl nghttp2 libsoup glib-networking harfbuzz libwebp libgpg-error libgcrypt libtasn1 libogg libvorbis libevent opus gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav gst-wsdisplay"
+COMPONENTS="pcre2 glib libpsl nghttp2 libsoup glib-networking harfbuzz libwebp libgpg-error libgcrypt libtasn1 libogg libvorbis libevent opus gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav gst-wsdisplay gst-camerad"
 
 if [ $# -gt 0 ]; then
     for c in "$@"; do
