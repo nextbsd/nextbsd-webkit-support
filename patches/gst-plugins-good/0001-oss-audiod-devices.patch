@@ -15,6 +15,12 @@ osssink: "device" set while the sink is open was only used the next time it
 opened. Open the new device the same way and put it in the old one's place,
 so a page's choice of speaker takes effect in the middle of a call.
 
+osssink, live sources: audiod's mixer (virtual_oss) takes about 320 ms of
+sound before a write blocks, and reports 106. The ring buffer then runs that
+far ahead of the clock, so a call's samples all land where it has already
+been and only silence is heard. Wait, before writing, until the device holds
+no more than it reported.
+
 --- a/sys/oss/gstossdeviceprovider.c
 +++ b/sys/oss/gstossdeviceprovider.c
 @@ -30,29 +30,66 @@
@@ -350,19 +356,59 @@ so a page's choice of speaker takes effect in the middle of a call.
    SET_PARAM (oss, SNDCTL_DSP_SETFRAGMENT, tmp, "SETFRAGMENT");
    GET_PARAM (oss, SNDCTL_DSP_GETOSPACE, &info, "GETOSPACE");
  
-@@ -465,6 +519,9 @@
+@@ -465,6 +519,10 @@
    spec->segtotal = info.fragstotal;
  
    oss->bytes_per_sample = GST_AUDIO_INFO_BPF (&spec->info);
 +  oss->hw_channels = channels;
 +  oss->hw_rate = rate;
++  oss->buffer_bytes = info.fragsize * info.fragstotal;
 +  oss->prepared = TRUE;
  
    GST_DEBUG_OBJECT (oss, "got segsize: %d, segtotal: %d, value: %08x",
        spec->segsize, spec->segtotal, tmp);
+@@ -520,9 +578,38 @@
+   }
+ }
+ 
++/* Wait until the device holds no more than it said it would. audiod's mixer
++ * (virtual_oss) takes about three times the buffer it reports before a write
++ * blocks. The ring buffer then runs that far ahead of the clock, and a live
++ * source's samples (a call's) all land where it has already been: silence. */
++static void
++gst_oss_sink_wait_for_room (GstOssSink * oss, guint length)
++{
++#ifdef SNDCTL_DSP_GETODELAY
++  gint bytes_per_second = oss->hw_rate * oss->bytes_per_sample;
++  gint i, delay, excess;
++
++  if (!oss->prepared || bytes_per_second <= 0
++      || oss->buffer_bytes <= (gint) length)
++    return;
++  /* Not for ever, whatever the device says. */
++  for (i = 0; i < 20; i++) {
++    if (ioctl (oss->fd, SNDCTL_DSP_GETODELAY, &delay) == -1)
++      return;
++    excess = delay + (gint) length - oss->buffer_bytes;
++    if (excess <= 0)
++      return;
++    g_usleep (CLAMP ((gint64) excess * G_USEC_PER_SEC / bytes_per_second,
++            1000, 20000));
++  }
++#endif
++}
++
+ static gint
+ gst_oss_sink_write (GstAudioSink * asink, gpointer data, guint length)
+ {
++  gst_oss_sink_wait_for_room (GST_OSSSINK (asink), length);
++
+   return write (GST_OSSSINK (asink)->fd, data, length);
+ }
+ 
 --- a/sys/oss/gstosssink.h
 +++ b/sys/oss/gstosssink.h
-@@ -48,6 +48,13 @@
+@@ -48,6 +48,14 @@
    gint   fd;
    gint   bytes_per_sample;
  
@@ -372,6 +418,7 @@ so a page's choice of speaker takes effect in the middle of a call.
 +  gint   hw_channels;
 +  gint   hw_rate;
 +  gint   hw_fragment;
++  gint   buffer_bytes;		/* what the ring buffer thinks the device holds */
 +
    GstCaps *probed_caps;
  };
