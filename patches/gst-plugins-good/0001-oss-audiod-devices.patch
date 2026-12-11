@@ -1,0 +1,378 @@
+From: NextBSD
+Subject: oss: name the devices as Sound does, and change the output while playing
+Origin: NextBSD
+Forwarded: not-needed
+
+Device provider: on NextBSD audiod's mixer is /dev/dsp, playing to the
+output and recording from the input chosen in Sound. List that first, as the
+default, under the name of the device it is on (/var/run/audiod.plist), so a
+web page's choices say which one it is and a Bluetooth headset, which has no
+pcm device, is one of them. Give every device the name audiod gives it
+(" #2" when several share a description) and a node.name, which WebKit makes
+its device id from: a graphics card's HDMI outputs had one id between them.
+
+osssink: "device" set while the sink is open was only used the next time it
+opened. Open the new device the same way and put it in the old one's place,
+so a page's choice of speaker takes effect in the middle of a call.
+
+--- a/sys/oss/gstossdeviceprovider.c
++++ b/sys/oss/gstossdeviceprovider.c
+@@ -30,29 +30,66 @@
+ #include <glib/gstdio.h>
+ #include <gst/gst.h>
+ #include <fcntl.h>
++#include <string.h>
+ #include <unistd.h>
+ 
+ 
+ static GstDevice *gst_oss_device_new (const gchar * device_name, GstCaps * caps,
+-    const gchar * device, GstOssDeviceType type);
++    const gchar * device, GstOssDeviceType type, const gchar * node_name,
++    gboolean is_default);
+ 
+ G_DEFINE_TYPE (GstOssDeviceProvider, gst_oss_device_provider,
+     GST_TYPE_DEVICE_PROVIDER);
+ 
+ 
++/* NextBSD: audiod plays /dev/dsp through the output chosen in Sound and
++ * records it from the input chosen there, and says which those are here. */
++#define AUDIOD_STATE "/var/run/audiod.plist"
++
++/* The string for key in audiod's state (an XML property list of strings, as
++ * audiod writes it), or NULL. */
++static gchar *
++audiod_string (const gchar * state, const gchar * key)
++{
++  gchar *tag, *value, **parts;
++  const gchar *p, *end;
++  const gchar *escapes[][2] = { {"&lt;", "<"}, {"&gt;", ">"}, {"&amp;", "&"} };
++  guint i;
++
++  if (state == NULL)
++    return NULL;
++  tag = g_strdup_printf ("<key>%s</key>", key);
++  p = strstr (state, tag);
++  if (p != NULL)
++    p += strlen (tag);
++  g_free (tag);
++  if (p == NULL)
++    return NULL;
++  while (g_ascii_isspace (*p))
++    p++;
++  if (!g_str_has_prefix (p, "<string>"))
++    return NULL;
++  p += strlen ("<string>");
++  if ((end = strstr (p, "</string>")) == NULL || end == p)
++    return NULL;
++  value = g_strndup (p, end - p);
++  for (i = 0; i < G_N_ELEMENTS (escapes); i++) {
++    parts = g_strsplit (value, escapes[i][0], -1);
++    g_free (value);
++    value = g_strjoinv (escapes[i][1], parts);
++    g_strfreev (parts);
++  }
++  return value;
++}
++
+ static GstDevice *
+-add_device (GstDeviceProvider * provider, GstOssDeviceType type, gint devno)
++add_device (GstDeviceProvider * provider, GstOssDeviceType type,
++    const gchar * devpath, const gchar * name, const gchar * node_name,
++    gboolean is_default)
+ {
+-  gchar devpath[64];
+-  gchar mixpath[64];
+   gint fd;
+   GstCaps *caps;
+-  gchar *name;
+-  GstDevice *device;
+ 
+-  snprintf (devpath, sizeof (devpath), "/dev/dsp%u", devno);
+-  snprintf (mixpath, sizeof (mixpath), "/dev/mixer%u", devno);
+-
+   switch (type) {
+     case GST_OSS_DEVICE_TYPE_SOURCE:
+       fd = open (devpath, O_RDONLY);
+@@ -71,26 +108,56 @@
+   }
+   caps = gst_oss_helper_probe_caps (fd);
+   close (fd);
+-  name = gst_oss_helper_get_card_name (mixpath);
+ 
+-  device = gst_oss_device_new (name, caps, devpath, type);
+-  g_free (name);
+-  return device;
++  return gst_oss_device_new (name, caps, devpath, type, node_name, is_default);
+ }
+ 
++/* audiod's /dev/dsp, first and the default, with the name of the device it
++ * is playing to or recording from. */
+ static GList *
++add_audiod_device (GstDeviceProvider * provider, GList * list,
++    GstOssDeviceType type, const gchar * name, const gchar * path)
++{
++  GstDevice *device;
++
++  if (name == NULL || path == NULL || g_str_equal (path, "/dev/null"))
++    return list;
++  device = add_device (provider, type, "/dev/dsp", name, "audiod", TRUE);
++  return device != NULL ? g_list_append (list, device) : list;
++}
++
++static GList *
+ gst_oss_device_provider_probe (GstDeviceProvider * provider)
+ {
+   FILE *sndstat_handle;
+   gchar *sndstat_line = NULL;
+   size_t sndstat_line_len = 0;
+   gint sndstat_device_section = 0;
+-  gint ossdevno;
++  guint ossdevno;
+   gboolean play, rec;
+   GstDevice *device;
+   GList *list = NULL;
++  GHashTable *seen;
++  gchar *state = NULL;
++  gchar *out_name, *out_path, *in_name, *in_path;
+ 
+   GST_INFO_OBJECT (provider, "Probing OSS devices");
++
++  if (!g_file_get_contents (AUDIOD_STATE, &state, NULL, NULL))
++    state = NULL;
++  out_name = audiod_string (state, "Output");
++  out_path = audiod_string (state, "OutputDevice");
++  in_name = audiod_string (state, "Input");
++  in_path = audiod_string (state, "InputDevice");
++  g_free (state);
++
++  list = add_audiod_device (provider, list, GST_OSS_DEVICE_TYPE_SINK,
++      out_name, out_path);
++  list = add_audiod_device (provider, list, GST_OSS_DEVICE_TYPE_SOURCE,
++      in_name, in_path);
++
++  seen = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++
+   if (((sndstat_handle = fopen ("/dev/sndstat", "r")) == NULL)
+       && ((sndstat_handle = fopen ("/proc/sndstat", "r")) == NULL)
+       && ((sndstat_handle = fopen ("/proc/asound/sndstat", "r")) == NULL)) {
+@@ -114,6 +181,10 @@
+ 
+     if ((sscanf (sndstat_line, "pcm%u:", &ossdevno) == 1)
+         || (sscanf (sndstat_line, "%u:", &ossdevno) == 1)) {
++      gchar devpath[64], mixpath[64];
++      gchar *name = NULL, *desc, *desc_end;
++      guint n;
++
+       /* At least on FreeBSD, these keywords can be different if hw.snd.verbose is not 0 */
+       if (strstr (sndstat_line, "(play/rec)") != NULL) {
+         play = rec = TRUE;
+@@ -125,18 +196,45 @@
+         play = rec = FALSE;     /* Or should we assume play/rec? */
+       }
+ 
+-      if (play) {
+-        device = add_device (provider, GST_OSS_DEVICE_TYPE_SINK, ossdevno);
++      snprintf (devpath, sizeof (devpath), "/dev/dsp%u", ossdevno);
++      snprintf (mixpath, sizeof (mixpath), "/dev/mixer%u", ossdevno);
++
++      /* "pcm0: <Description> (play/rec)": the name audiod and Sound use.
++       * Several devices can share one (a graphics card's HDMI outputs), and
++       * are told apart as audiod does, " #2" and on. */
++      desc = strchr (sndstat_line, '<');
++      desc_end = strrchr (sndstat_line, '>');
++      if (desc != NULL && desc_end != NULL && desc_end > desc + 1)
++        name = g_strndup (desc + 1, desc_end - desc - 1);
++      if (name == NULL)
++        name = gst_oss_helper_get_card_name (mixpath);
++      if (name == NULL)
++        name = g_strdup (devpath);
++      n = GPOINTER_TO_UINT (g_hash_table_lookup (seen, name)) + 1;
++      g_hash_table_insert (seen, g_strdup (name), GUINT_TO_POINTER (n));
++      if (n > 1) {
++        gchar *numbered = g_strdup_printf ("%s #%u", name, n);
++
++        g_free (name);
++        name = numbered;
++      }
++
++      /* The one audiod is on is already there, as /dev/dsp. */
++      if (play && (out_path == NULL || !g_str_equal (out_path, devpath))) {
++        device = add_device (provider, GST_OSS_DEVICE_TYPE_SINK, devpath,
++            name, name, FALSE);
+         if (device != NULL) {
+           list = g_list_append (list, device);
+         }
+       }
+-      if (rec) {
+-        device = add_device (provider, GST_OSS_DEVICE_TYPE_SOURCE, ossdevno);
++      if (rec && (in_path == NULL || !g_str_equal (in_path, devpath))) {
++        device = add_device (provider, GST_OSS_DEVICE_TYPE_SOURCE, devpath,
++            name, name, FALSE);
+         if (device != NULL) {
+           list = g_list_append (list, device);
+         }
+       }
++      g_free (name);
+     }
+   }
+ 
+@@ -144,6 +242,11 @@
+   fclose (sndstat_handle);
+ 
+ beach:
++  g_hash_table_unref (seen);
++  g_free (out_name);
++  g_free (out_path);
++  g_free (in_name);
++  g_free (in_path);
+   return list;
+ }
+ 
+@@ -280,9 +383,11 @@
+ 
+ static GstDevice *
+ gst_oss_device_new (const gchar * device_name,
+-    GstCaps * caps, const gchar * device_path, GstOssDeviceType type)
++    GstCaps * caps, const gchar * device_path, GstOssDeviceType type,
++    const gchar * node_name, gboolean is_default)
+ {
+   GstOssDevice *gstdev;
++  GstStructure *props;
+   const gchar *element = NULL;
+   const gchar *klass = NULL;
+ 
+@@ -304,9 +409,16 @@
+       break;
+   }
+ 
++  /* What tells a device from another with the same display name, and which
++   * is the default: the names other providers use for these. */
++  props = gst_structure_new ("oss-proplist",
++      "node.name", G_TYPE_STRING, node_name,
++      "is-default", G_TYPE_BOOLEAN, is_default, NULL);
++
+   gstdev = g_object_new (GST_TYPE_OSS_DEVICE,
+       "display-name", device_name, "caps", caps, "device-class", klass,
+-      "device-path", device_path, NULL);
++      "device-path", device_path, "properties", props, NULL);
++  gst_structure_free (props);
+ 
+   gstdev->element = element;
+ 
+--- a/sys/oss/gstosssink.c
++++ b/sys/oss/gstosssink.c
+@@ -214,6 +214,50 @@
+   G_OBJECT_CLASS (parent_class)->finalize ((GObject *) (object));
+ }
+ 
++/* Move an open sink to another device. The new one is set up as this one is
++ * and takes over its descriptor, so what is being written carries on there.
++ * FALSE, with nothing changed, if the new one can't do it. */
++static gboolean
++gst_oss_sink_switch_device (GstOssSink * sink, const gchar * device)
++{
++  gint fd, value, mode;
++
++  fd = open (device, O_WRONLY | O_NONBLOCK, 0);
++  if (fd == -1)
++    goto failed;
++  if (sink->prepared) {
++    value = sink->hw_format;
++    if (ioctl (fd, SNDCTL_DSP_SETFMT, &value) == -1
++        || value != sink->hw_format)
++      goto failed;
++    value = sink->hw_channels;
++    if (ioctl (fd, SNDCTL_DSP_CHANNELS, &value) == -1
++        || value != sink->hw_channels)
++      goto failed;
++    value = sink->hw_rate;
++    if (ioctl (fd, SNDCTL_DSP_SPEED, &value) == -1 || value != sink->hw_rate)
++      goto failed;
++    value = sink->hw_fragment;
++    if (ioctl (fd, SNDCTL_DSP_SETFRAGMENT, &value) == -1)
++      goto failed;
++    mode = fcntl (fd, F_GETFL);
++    if (mode == -1 || fcntl (fd, F_SETFL, mode & ~O_NONBLOCK) == -1)
++      goto failed;
++  }
++  if (dup2 (fd, sink->fd) == -1)
++    goto failed;
++  close (fd);
++  GST_DEBUG_OBJECT (sink, "Now playing to %s", device);
++  return TRUE;
++
++failed:
++  GST_WARNING_OBJECT (sink, "Can't play to %s instead: %s", device,
++      g_strerror (errno));
++  if (fd != -1)
++    close (fd);
++  return FALSE;
++}
++
+ static void
+ gst_oss_sink_set_property (GObject * object, guint prop_id,
+     const GValue * value, GParamSpec * pspec)
+@@ -224,6 +268,13 @@
+ 
+   switch (prop_id) {
+     case PROP_DEVICE:
++      if (sink->fd != -1) {
++        const gchar *device = g_value_get_string (value);
++
++        if (device == NULL || g_strcmp0 (device, sink->device) == 0
++            || !gst_oss_sink_switch_device (sink, device))
++          break;
++      }
+       g_free (sink->device);
+       sink->device = g_value_dup_string (value);
+       if (sink->probed_caps) {
+@@ -409,6 +460,7 @@
+ {
+   close (GST_OSSSINK (asink)->fd);
+   GST_OSSSINK (asink)->fd = -1;
++  GST_OSSSINK (asink)->prepared = FALSE;
+   return TRUE;
+ }
+ 
+@@ -439,6 +491,7 @@
+       GST_AUDIO_INFO_FORMAT (&spec->info));
+   if (tmp == 0)
+     goto wrong_format;
++  oss->hw_format = tmp;
+ 
+   width = GST_AUDIO_INFO_WIDTH (&spec->info);
+   rate = GST_AUDIO_INFO_RATE (&spec->info);
+@@ -458,6 +511,7 @@
+   GST_DEBUG_OBJECT (oss, "set segsize: %d, segtotal: %d, value: %08x",
+       spec->segsize, spec->segtotal, tmp);
+ 
++  oss->hw_fragment = tmp;
+   SET_PARAM (oss, SNDCTL_DSP_SETFRAGMENT, tmp, "SETFRAGMENT");
+   GET_PARAM (oss, SNDCTL_DSP_GETOSPACE, &info, "GETOSPACE");
+ 
+@@ -465,6 +519,9 @@
+   spec->segtotal = info.fragstotal;
+ 
+   oss->bytes_per_sample = GST_AUDIO_INFO_BPF (&spec->info);
++  oss->hw_channels = channels;
++  oss->hw_rate = rate;
++  oss->prepared = TRUE;
+ 
+   GST_DEBUG_OBJECT (oss, "got segsize: %d, segtotal: %d, value: %08x",
+       spec->segsize, spec->segtotal, tmp);
+--- a/sys/oss/gstosssink.h
++++ b/sys/oss/gstosssink.h
+@@ -48,6 +48,13 @@
+   gint   fd;
+   gint   bytes_per_sample;
+ 
++  /* What the device was prepared with, for one chosen while playing. */
++  gboolean prepared;
++  gint   hw_format;
++  gint   hw_channels;
++  gint   hw_rate;
++  gint   hw_fragment;
++
+   GstCaps *probed_caps;
+ };
+ 
