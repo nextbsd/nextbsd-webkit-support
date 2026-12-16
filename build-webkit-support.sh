@@ -399,7 +399,8 @@ build_pcre2() {
 }
 
 # GLib — with GLib's stub libintl (proxy-libintl, libintl.so.8) as its
-# subproject: NextBSD's libc has no gettext, and NLS is off. The patch keeps
+# subproject: NextBSD's libc has no gettext, and NLS is off. The stub also
+# exports GNU gettext's libintl_* names (patches/proxy-libintl). The patch keeps
 # GLib off the Mach clock that NextBSD's userland headers would otherwise
 # select (it is FreeBSD's clock_gettime underneath).
 build_glib() {
@@ -432,6 +433,11 @@ build_glib() {
     if "$CROSS_BINDIR/llvm-nm" -D "$lib" | grep -q mach_absolute_time; then
         fail "libglib uses the Mach clock (patches/glib did not take)"
     fi
+    # GNU gettext's names too, for programs built against its libintl.h
+    # (FreeBSD's gettext-runtime): patches/proxy-libintl.
+    "$CROSS_BINDIR/llvm-nm" -D "$DESTDIR$PREFIX/lib/libintl.so.8" |
+        grep -q ' T libintl_bindtextdomain$' ||
+        fail "libintl.so.8 lacks GNU gettext's names (patches/proxy-libintl did not take)"
     resolve_all
     for lib in glib-2.0 gobject-2.0 gio-2.0 gmodule-2.0 gthread-2.0; do
         pc_check "$lib" "$VERSION"
